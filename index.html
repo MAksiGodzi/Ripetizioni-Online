@@ -174,6 +174,31 @@
     <div class="admin-panel hidden" id="adminPanel">
         <h3 style="color: var(--danger);">Pannello Amministratore Supremo</h3>
         <p style="font-size: 0.9rem;">Gestisci utenti, attiva piani manualmente, approva le lezioni su Google Meet e visualizza tutte le email e password registrate.</p>
+
+        <div class="admin-section" id="adminMailBookingsSection">
+            <h4>0. Casella Mail Amministratore - Prenotazioni da Vedere e Accettare</h4>
+            <p style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">
+                Casella dedicata: <strong id="adminInboxEmail"></strong>
+            </p>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; align-items: center;">
+                <button class="btn-primary" onclick="openAdminBookingsMailto()">Apri Mail Prenotazioni</button>
+                <button class="btn-outline" style="color: var(--secondary); border-color: var(--secondary);" onclick="copyAdminInboxEmail()">Copia Indirizzo</button>
+                <span id="adminPendingCount" class="status-pill status-pending">0 prenotazioni in attesa</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data &amp; Ora</th>
+                        <th>Studente &amp; Classe</th>
+                        <th>Materia (Ore)</th>
+                        <th>Pagamento</th>
+                        <th>Stato</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="adminMailBookingsBody"></tbody>
+            </table>
+        </div>
         
         <div class="admin-section">
             <h4>1. Attivazione Manuale Utenti &amp; Ore</h4>
@@ -616,7 +641,9 @@
         if (isAdminLogged) {
             document.getElementById('adminPanel').classList.remove('hidden');
             document.getElementById('adminMeetCol').classList.remove('hidden');
+            document.getElementById('adminInboxEmail').innerText = _0x1a;
             renderAdminUsersTable();
+            renderAdminMailBookings();
         } else {
             document.getElementById('adminPanel').classList.add('hidden');
             document.getElementById('adminMeetCol').classList.add('hidden');
@@ -830,6 +857,7 @@
         }
 
         renderMeetCalendar();
+        if (isAdminLogged) renderAdminMailBookings();
     }
 
     function renderMeetCalendar() {
@@ -874,6 +902,61 @@
         });
     }
 
+    function renderAdminMailBookings() {
+        if (!isAdminLogged) return;
+        const bookings = JSON.parse(localStorage.getItem('eduitalia_meet_bookings') || '[]');
+        const tbody = document.getElementById('adminMailBookingsBody');
+        const countBadge = document.getElementById('adminPendingCount');
+        tbody.innerHTML = "";
+
+        const pendingCount = bookings.filter(b => b.status === 'IN ATTESA').length;
+        countBadge.innerText = `${pendingCount} prenotazion${pendingCount === 1 ? 'e' : 'i'} in attesa`;
+
+        if (bookings.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b;">Nessuna prenotazione ricevuta nella casella admin.</td></tr>`;
+            return;
+        }
+
+        bookings.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).forEach(b => {
+            let statusClass = 'status-pending';
+            if (b.status === 'CONFERMATA') statusClass = 'status-confirmed';
+            if (b.status === 'RIFIUTATA') statusClass = 'status-rejected';
+
+            tbody.innerHTML += `<tr>
+                <td><strong>${b.date}</strong><br>${b.time}</td>
+                <td>${b.student}<br><small style="color:#0284c7; font-weight:600;">${b.classLevel || 'Fino a 2a Sup.'}</small></td>
+                <td>${b.subject}<br><small>${b.hours}h (${b.total} Euro)</small></td>
+                <td>${b.payMethod}</td>
+                <td><span class="status-pill ${statusClass}">${b.status}</span></td>
+                <td>
+                    <button class="btn-success" style="padding:4px 8px; font-size:0.8rem;" onclick="adminApproveMeet(${b.id})">Accetta</button>
+                    <button class="btn-danger" style="padding:4px 8px; font-size:0.8rem;" onclick="adminRejectMeet(${b.id})">Rifiuta</button>
+                </td>
+            </tr>`;
+        });
+    }
+
+    function openAdminBookingsMailto() {
+        if (!isAdminLogged) return;
+        const bookings = JSON.parse(localStorage.getItem('eduitalia_meet_bookings') || '[]');
+        const pending = bookings.filter(b => b.status === 'IN ATTESA');
+        const subject = encodeURIComponent(`Prenotazioni EduItalia Meet (${pending.length} in attesa)`);
+        const lines = (pending.length ? pending : bookings).map(b =>
+            `- ${b.date} ${b.time} | ${b.student} (${b.classLevel}) | ${b.subject} | ${b.hours}h (${b.total} EUR) | ${b.payMethod} | ${b.status}`
+        );
+        const body = encodeURIComponent(lines.join('\n') || 'Nessuna prenotazione presente.');
+        window.location.href = `mailto:${_0x1a}?subject=${subject}&body=${body}`;
+    }
+
+    function copyAdminInboxEmail() {
+        if (!isAdminLogged) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(_0x1a).then(() => alert("Indirizzo mail amministratore copiato!"));
+        } else {
+            alert(_0x1a);
+        }
+    }
+
     function adminApproveMeet(id) {
         if (!isAdminLogged) return;
         let bookings = JSON.parse(localStorage.getItem('eduitalia_meet_bookings') || '[]');
@@ -884,6 +967,7 @@
             bookings[idx].meetLink = link || "";
             localStorage.setItem('eduitalia_meet_bookings', JSON.stringify(bookings));
             renderMeetCalendar();
+            renderAdminMailBookings();
         }
     }
 
@@ -895,6 +979,7 @@
             bookings[idx].status = 'RIFIUTATA';
             localStorage.setItem('eduitalia_meet_bookings', JSON.stringify(bookings));
             renderMeetCalendar();
+            renderAdminMailBookings();
         }
     }
 
